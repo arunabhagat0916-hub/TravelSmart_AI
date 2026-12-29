@@ -1,0 +1,3 @@
+/**
+ * @tsconfig for supabase edge functions (deno) — excluded from tsc build.
+ */
