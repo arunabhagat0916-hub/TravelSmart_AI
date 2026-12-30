@@ -7,9 +7,9 @@ import { DestinationCard, ErrorState, Loading, PageHeader } from '../components/
 
 const budgetBands = [
   { key: 'all', label: 'Any budget' },
-  { key: 'low', label: 'Budget (under $75/day)' },
-  { key: 'mid', label: 'Mid-range ($75–$150/day)' },
-  { key: 'high', label: 'Premium ($150+/day)' },
+  { key: 'low', label: 'Budget (under ₹3,000/day)' },
+  { key: 'mid', label: 'Mid-range (₹3,000–₹6,000/day)' },
+  { key: 'high', label: 'Premium (₹6,000+/day)' },
 ];
 
 const interestOptions = [
@@ -22,9 +22,9 @@ const interestOptions = [
 ];
 
 function inBudget(band: string, value: number): boolean {
-  if (band === 'low') return value < 75;
-  if (band === 'mid') return value >= 75 && value <= 150;
-  if (band === 'high') return value > 150;
+  if (band === 'low') return value < 3000;
+  if (band === 'mid') return value >= 3000 && value <= 6000;
+  if (band === 'high') return value > 6000;
   return true;
 }
 

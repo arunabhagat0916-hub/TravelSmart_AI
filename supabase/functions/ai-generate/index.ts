@@ -70,7 +70,7 @@ function recommendationPrompt(i: RecommendationInput) {
 Traveller profile:
 - Preferred travel type: ${i.travelType}
 - Starting city: ${i.startingCity}
-- Total budget: USD ${i.budget}
+- Total budget: INR ${i.budget} (Indian Rupees)
 - Number of days: ${i.days}
 - Preferred weather: ${i.weather}
 - Interests: ${i.interests.join(", ") || "none specified"}
@@ -82,7 +82,7 @@ Respond with ONLY a JSON array (no markdown fences) of exactly 3 objects, each s
   "bestTime": string,
   "attractions": string[3-5],
   "activities": string[3-5],
-  "estimatedBudget": number (USD for the whole trip),
+  "estimatedBudget": number (INR for the whole trip, Indian Rupees),
   "tips": string[2-3]
 }`;
 }
@@ -96,7 +96,7 @@ Trip details:
 - Start date: ${i.startDate}
 - Number of days: ${i.days}
 - Number of travellers: ${i.travellers}
-- Total budget: USD ${i.budget}
+- Total budget: INR ${i.budget} (Indian Rupees)
 - Preferences: ${i.preferences || "not specified"}
 
 Respond with ONLY a JSON object (no markdown fences) shaped:
@@ -111,7 +111,7 @@ Respond with ONLY a JSON object (no markdown fences) shaped:
       "evening": string,
       "attractions": string[2-4],
       "food": string[2-3],
-      "estimatedExpenses": number (USD for this day, whole group),
+      "estimatedExpenses": number (INR for this day, whole group, Indian Rupees),
       "tips": string[1-3]
     }
   ]

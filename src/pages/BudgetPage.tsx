@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Chart, registerables, type ChartConfiguration } from 'chart.js';
 import type { BudgetKey } from '../lib/types';
+import { inr } from '../lib/format';
 import { PageHeader } from '../components/Shared';
 
 Chart.register(...registerables);
@@ -58,7 +59,7 @@ export default function BudgetPage() {
   const [travellers, setTravellers] = useState(2);
   const [days, setDays] = useState(5);
   const [style, setStyle] = useState<'budget' | 'standard' | 'luxury'>('standard');
-  const [budgetInput, setBudgetInput] = useState(2000);
+  const [budgetInput, setBudgetInput] = useState(100000);
   const [amounts, setAmounts] = useState<Record<BudgetKey, number>>(() =>
     defaultAmounts(2000, 'standard')
   );
@@ -78,14 +79,14 @@ export default function BudgetPage() {
       const pct = budgetInput > 0 ? Math.round((total / budgetInput) * 100) : 0;
       return {
         ok: true,
-        label: `Within budget — using ${pct}% of your $${budgetInput.toLocaleString()} budget`,
+        label: `Within budget — using ${pct}% of your ${inr(budgetInput)} budget`,
         color: 'var(--ts-success)',
       };
     }
     const over = total - budgetInput;
     return {
       ok: false,
-      label: `Over budget by $${over.toLocaleString()} — reduce costs or raise your budget`,
+      label: `Over budget by ${inr(over)} — reduce costs or raise your budget`,
       color: 'var(--ts-error)',
     };
   }, [total, budgetInput]);
@@ -131,7 +132,7 @@ export default function BudgetPage() {
               label: (ctx) => {
                 const value = Number(ctx.raw);
                 const pct = total > 0 ? Math.round((value / total) * 100) : 0;
-                return `${ctx.label}: $${value.toLocaleString()} (${pct}%)`;
+                return `${ctx.label}: ${inr(value)} (${pct}%)`;
               },
             },
           },
@@ -207,17 +208,17 @@ export default function BudgetPage() {
                   <option value="luxury">Luxury</option>
                 </select>
               </div>
-              <div className="mt-3">
+                <div className="mt-3">
                 <label className="form-label" htmlFor="bd-budget">
-                  Your budget (USD): ${budgetInput.toLocaleString()}
+                  Your budget (₹): {inr(budgetInput)}
                 </label>
                 <input
                   id="bd-budget"
                   type="range"
                   className="form-range"
-                  min={500}
-                  max={30000}
-                  step={100}
+                  min={10000}
+                  max={1000000}
+                  step={5000}
                   value={budgetInput}
                   onChange={(e) => setBudgetInput(Number(e.target.value))}
                 />
@@ -246,11 +247,12 @@ export default function BudgetPage() {
                       {c.label}
                     </label>
                     <div className="input-group">
-                      <span className="input-group-text">$</span>
+                      <span className="input-group-text">₹</span>
                       <input
                         id={`bd-${c.key}`}
                         type="number"
                         min={0}
+                        step={100}
                         className="form-control"
                         value={amounts[c.key]}
                         onChange={(e) =>
@@ -269,19 +271,19 @@ export default function BudgetPage() {
             <div className="row g-3 mb-4">
               <div className="col-sm-4">
                 <div className="stat-card text-center">
-                  <div className="stat-value">${total.toLocaleString()}</div>
+                  <div className="stat-value">{inr(total)}</div>
                   <div className="text-ts-muted small">Total estimated cost</div>
                 </div>
               </div>
               <div className="col-sm-4">
                 <div className="stat-card text-center">
-                  <div className="stat-value">${Math.round(perPerson).toLocaleString()}</div>
+                  <div className="stat-value">{inr(Math.round(perPerson))}</div>
                   <div className="text-ts-muted small">Per person</div>
                 </div>
               </div>
               <div className="col-sm-4">
                 <div className="stat-card text-center">
-                  <div className="stat-value">${Math.round(perDay).toLocaleString()}</div>
+                  <div className="stat-value">{inr(Math.round(perDay))}</div>
                   <div className="text-ts-muted small">Per day</div>
                 </div>
               </div>

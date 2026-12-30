@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { Destination } from '../lib/types';
+import { inr } from '../lib/format';
 
 interface DestinationCardProps {
   destination: Destination;
@@ -17,7 +18,7 @@ export function DestinationCard({ destination, onSelect }: DestinationCardProps)
         <img src={image} alt={destination.name} loading="lazy" />
         <span className="badge-category">{destination.category}</span>
         <span className="budget-chip">
-          ~${destination.estimated_budget}/day
+          ~{inr(destination.estimated_budget)}/day
         </span>
       </div>
       <div className="p-3 d-flex flex-column flex-grow-1">

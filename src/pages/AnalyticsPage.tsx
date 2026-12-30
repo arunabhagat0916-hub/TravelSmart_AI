@@ -4,6 +4,7 @@ import { Chart, registerables, type ChartConfiguration } from 'chart.js';
 import { useAuth } from '../lib/auth';
 import { supabase } from '../lib/supabase';
 import type { Trip } from '../lib/types';
+import { inr } from '../lib/format';
 import { Loading, PageHeader } from '../components/Shared';
 
 Chart.register(...registerables);
@@ -135,13 +136,13 @@ export default function AnalyticsPage() {
             labels: budgetVsEstimate.map((b) => b.label),
             datasets: [
               {
-                label: 'Total budget (USD)',
+                label: 'Total budget (INR)',
                 data: budgetVsEstimate.map((b) => b.budget),
                 backgroundColor: '#f59e0b',
                 borderRadius: 8,
               },
               {
-                label: 'Budget per day (USD)',
+                label: 'Budget per day (INR)',
                 data: budgetVsEstimate.map((b) => Math.round(b.perDay)),
                 backgroundColor: '#0e7490',
                 borderRadius: 8,
@@ -227,7 +228,7 @@ export default function AnalyticsPage() {
             <div className="stat-card">
               <div className="d-flex justify-content-between align-items-start">
                 <div>
-                  <div className="stat-value">${totalEstimated.toLocaleString()}</div>
+                  <div className="stat-value">{inr(totalEstimated)}</div>
                   <div className="text-ts-muted small">Estimated travel expenses</div>
                 </div>
                 <div className="stat-icon">

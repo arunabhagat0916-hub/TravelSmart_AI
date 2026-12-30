@@ -8,6 +8,7 @@ import type {
   ItineraryContent,
   TravelType,
 } from '../lib/types';
+import { inr } from '../lib/format';
 import { PageHeader } from '../components/Shared';
 
 const travelTypes: { value: TravelType; label: string }[] = [
@@ -43,13 +44,13 @@ export default function PlannerPage() {
   const [startDate, setStartDate] = useState('');
   const [days, setDays] = useState(5);
   const [travellers, setTravellers] = useState(2);
-  const [budget, setBudget] = useState(1500);
+  const [budget, setBudget] = useState(75000);
   const [preferences, setPreferences] = useState('');
 
   // Recommendation form
   const [travelType, setTravelType] = useState<TravelType>('leisure');
   const [recStartingCity, setRecStartingCity] = useState('');
-  const [recBudget, setRecBudget] = useState(1500);
+  const [recBudget, setRecBudget] = useState(75000);
   const [recDays, setRecDays] = useState(7);
   const [weather, setWeather] = useState('Pleasant / mild');
   const [interests, setInterests] = useState<string[]>(['Nature']);
@@ -68,7 +69,7 @@ export default function PlannerPage() {
     if (state?.destination) {
       setDestination(state.destination);
       if (state.budgetPerDay) {
-        setBudget(Math.max(500, Math.round(state.budgetPerDay * 5 * 2)));
+        setBudget(Math.max(25000, Math.round(state.budgetPerDay * 5 * 2)));
       }
       setMode('itinerary');
     }
@@ -362,15 +363,15 @@ function ItineraryForm(p: ItineraryFormProps) {
         </div>
         <div className="col-md-6">
           <label className="form-label" htmlFor="pl-budget">
-            Total budget (USD): ${p.budget}
+            Total budget (₹): {inr(p.budget)}
           </label>
           <input
             id="pl-budget"
             type="range"
             className="form-range"
-            min={300}
-            max={20000}
-            step={100}
+            min={15000}
+            max={1000000}
+            step={5000}
             value={p.budget}
             onChange={(e) => p.setBudget(Number(e.target.value))}
           />
@@ -456,15 +457,15 @@ function RecommendationForm(p: RecommendationFormProps) {
         </div>
         <div className="col-md-6">
           <label className="form-label" htmlFor="rec-budget">
-            Total budget (USD): ${p.budget}
+            Total budget (₹): {inr(p.budget)}
           </label>
           <input
             id="rec-budget"
             type="range"
             className="form-range"
-            min={300}
-            max={20000}
-            step={100}
+            min={15000}
+            max={1000000}
+            step={5000}
             value={p.budget}
             onChange={(e) => p.setBudget(Number(e.target.value))}
           />
@@ -533,7 +534,7 @@ function ItineraryResult({
           {itinerary.summary}
         </p>
         <p className="small text-ts-muted">
-          Estimated total: <strong>${total.toLocaleString()}</strong> — all
+          Estimated total: <strong>{inr(total)}</strong> — all
           prices are estimates, not guaranteed live prices.
         </p>
         <div className="d-flex justify-content-center gap-2 flex-wrap">
@@ -593,7 +594,7 @@ function ItineraryResult({
               {day.title ? ` — ${day.title}` : ''}
             </h3>
             <span className="badge bg-light text-dark">
-              ~${day.estimatedExpenses} expenses
+              ~{inr(day.estimatedExpenses)} expenses
             </span>
           </div>
           <div className="p-4">
@@ -681,7 +682,7 @@ function RecommendationResults({
                 </ul>
                 <div className="mt-auto d-flex justify-content-between align-items-center">
                   <span className="fw-bold text-ts-primary">
-                    ~${r.estimatedBudget}
+                    ~{inr(r.estimatedBudget)}
                   </span>
                   <Link
                     className="btn btn-ts-primary btn-sm"
