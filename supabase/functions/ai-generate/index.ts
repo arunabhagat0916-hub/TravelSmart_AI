@@ -125,7 +125,9 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const apiKey = Deno.env.get("GEMINI_API_KEY");
+    const rawKey = Deno.env.get("GEMINI_API_KEY");
+    // Trim whitespace, quotes and invisible characters that often come with copy-paste
+    const apiKey = rawKey?.replace(/[\s"'\u00A0\u200B-\u200D\uFEFF]/g, "");
     const configuredModel = Deno.env.get("GEMINI_MODEL")?.trim();
     // Configured model first, then known-good fallbacks
     const models = [
@@ -170,6 +172,7 @@ Deno.serve(async (req: Request) => {
           break;
         } catch (err: any) {
           lastError = String(err?.message || "");
+          console.error(`[ai-generate] model ${modelName} failed: ${lastError.slice(0, 400)}`);
           continue;
         }
       }
@@ -179,9 +182,14 @@ Deno.serve(async (req: Request) => {
       if (msg.includes("429") || msg.toLowerCase().includes("quota")) {
         return fail("AI quota exceeded. Please try again in a little while.", 429);
       }
-      if (msg.includes("API key") || msg.includes("API_KEY") || msg.includes("401") || msg.includes("403")) {
+      if (
+        msg.includes("API key") || msg.includes("API_KEY") ||
+        msg.includes("401") || msg.includes("403") ||
+        msg.includes("PERMISSION_DENIED") || msg.includes("invalid")
+      ) {
+        console.error(`[ai-generate] key rejected after all models. Last error: ${msg.slice(0, 400)}`);
         return fail(
-          "The AI rejected the configured API key. Please check the GEMINI_API_KEY secret is a valid Gemini API key.",
+          "Google rejected the saved API key. Please create a fresh Gemini API key at aistudio.google.com/apikey and update the GEMINI_API_KEY secret.",
           502
         );
       }
