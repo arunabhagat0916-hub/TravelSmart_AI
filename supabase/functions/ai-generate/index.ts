@@ -1,11 +1,11 @@
-import { GoogleGenerativeAI } from "npm:@google/generative-ai@0.21.0";
-
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
   "Access-Control-Allow-Headers":
     "Content-Type, Authorization, X-Client-Info, Apikey",
 };
+
+const API_BASE = "https://generativelanguage.googleapis.com/v1beta";
 
 type TravelType = "leisure" | "adventure" | "cultural" | "romantic" | "family";
 
@@ -119,27 +119,113 @@ Respond with ONLY a JSON object (no markdown fences) shaped:
 Include exactly ${i.days} day entries.`;
 }
 
+function cleanKey(raw: string | undefined): string {
+  return (raw || "").replace(/[\s"'\u00A0\u200B-\u200D\uFEFF]/g, "");
+}
+
+interface GoogleApiError {
+  status?: number;
+  message?: string;
+}
+
+async function callGemini(
+  apiKey: string,
+  modelName: string,
+  prompt: string
+): Promise<string> {
+  const res = await fetch(`${API_BASE}/models/${modelName}:generateContent`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": apiKey,
+    },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0.7, maxOutputTokens: 8192 },
+    }),
+  });
+
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const body = await res.json() as GoogleApiError;
+      detail = body?.error?.message || detail;
+    } catch {
+      // keep default detail
+    }
+    throw new Error(`${detail} (status ${res.status})`);
+  }
+
+  const data = await res.json();
+  const parts = data?.candidates?.[0]?.content?.parts;
+  return (Array.isArray(parts) ? parts.map((p: any) => p?.text || "").join("") : "");
+}
+
+/**
+ * Verify the key and discover which Gemini models it can actually use.
+ * Returns { ok: true, models } or { ok: false, reason }.
+ */
+async function resolveModels(
+  apiKey: string,
+  configuredModel?: string
+): Promise<{ ok: true; models: string[] } | { ok: false; reason: string }> {
+  try {
+    const res = await fetch(`${API_BASE}/models`, {
+      headers: { "x-goog-api-key": apiKey },
+    });
+    if (!res.ok) {
+      let detail = `HTTP ${res.status}`;
+      try {
+        const body = await res.json() as GoogleApiError;
+        detail = body?.error?.message || detail;
+      } catch {
+        // keep default
+      }
+      return { ok: false, reason: `${detail} (status ${res.status})` };
+    }
+    const data = await res.json();
+    const usable: string[] = (data?.models || [])
+      .filter((m: any) =>
+        Array.isArray(m?.supportedGenerationMethods) &&
+        m.supportedGenerationMethods.includes("generateContent")
+      )
+      .map((m: any) => String(m.name || "").replace(/^models\//, ""));
+
+    if (usable.length === 0) return { ok: false, reason: "No Gemini models available for this key." };
+
+    // Prefer flash models (fast, generous free tier); keep configured model first if usable
+    const preferred = [
+      ...(configuredModel ? [configuredModel] : []),
+      ...usable.filter((m) => m.includes("flash") && !m.includes("8b")).sort().reverse(),
+      ...usable.filter((m) => m.includes("8b")),
+      ...usable,
+    ];
+    return { ok: true, models: preferred.filter((m, i, a) => a.indexOf(m) === i) };
+  } catch (err: any) {
+    return { ok: false, reason: String(err?.message || "network error") };
+  }
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 200, headers: corsHeaders });
   }
 
   try {
-    const rawKey = Deno.env.get("GEMINI_API_KEY");
-    // Trim whitespace, quotes and invisible characters that often come with copy-paste
-    const apiKey = rawKey?.replace(/[\s"'\u00A0\u200B-\u200D\uFEFF]/g, "");
-    const configuredModel = Deno.env.get("GEMINI_MODEL")?.trim();
-    // Configured model first, then known-good fallbacks
-    const models = [
-      ...(configuredModel ? [configuredModel] : []),
-      "gemini-2.0-flash",
-      "gemini-1.5-flash",
-      "gemini-1.5-flash-8b",
-    ].filter((m, i, arr) => arr.indexOf(m) === i);
+    const apiKey = cleanKey(Deno.env.get("GEMINI_API_KEY"));
+    const configuredModel = cleanKey(Deno.env.get("GEMINI_MODEL")) || undefined;
+
     if (!apiKey) {
       return fail(
         "AI service is not configured yet (missing API key). Please add the GEMINI_API_KEY secret and try again.",
         503
+      );
+    }
+    if (!apiKey.startsWith("AIza")) {
+      console.error("[ai-generate] key format check failed: key does not start with AIza");
+      return fail(
+        "The saved GEMINI_API_KEY doesn't look like a Gemini API key (it should start with 'AIza'). Create one at aistudio.google.com/apikey and update the secret.",
+        502
       );
     }
 
@@ -158,46 +244,48 @@ Deno.serve(async (req: Request) => {
       ? recommendationPrompt(input)
       : itineraryPrompt(input);
 
-    let text: string;
-    try {
-      let lastError = "";
-      for (const modelName of models) {
-        try {
-          const genAI = new GoogleGenerativeAI(apiKey);
-          const model = genAI.getGenerativeModel({ model: modelName });
-          const result = await model.generateContent(prompt);
-          const candidate = result.response.candidates?.[0];
-          text = candidate?.content?.parts?.map((p) => p.text).join("") || "";
-          lastError = "";
-          break;
-        } catch (err: any) {
-          lastError = String(err?.message || "");
-          console.error(`[ai-generate] model ${modelName} failed: ${lastError.slice(0, 400)}`);
-          continue;
-        }
+    const resolved = await resolveModels(apiKey, configuredModel);
+    if (!resolved.ok) {
+      console.error(`[ai-generate] key/model resolution failed: ${resolved.reason}`);
+      if (resolved.reason.includes("401") || resolved.reason.includes("403") ||
+          resolved.reason.toLowerCase().includes("api key")) {
+        return fail(
+          "Google rejected the saved API key. Create a fresh Gemini API key at aistudio.google.com/apikey and update the GEMINI_API_KEY secret.",
+          502
+        );
       }
-      if (lastError) throw new Error(lastError);
-    } catch (err: any) {
-      const msg = String(err?.message || "");
-      if (msg.includes("429") || msg.toLowerCase().includes("quota")) {
+      if (resolved.reason.includes("429")) {
         return fail("AI quota exceeded. Please try again in a little while.", 429);
       }
-      if (
-        msg.includes("API key") || msg.includes("API_KEY") ||
-        msg.includes("401") || msg.includes("403") ||
-        msg.includes("PERMISSION_DENIED") || msg.includes("invalid")
-      ) {
-        console.error(`[ai-generate] key rejected after all models. Last error: ${msg.slice(0, 400)}`);
+      return fail(`Could not reach the AI service: ${resolved.reason.slice(0, 300)}`, 502);
+    }
+
+    let text = "";
+    let lastError = "";
+    for (const modelName of resolved.models.slice(0, 4)) {
+      try {
+        text = await callGemini(apiKey, modelName, prompt);
+        lastError = "";
+        break;
+      } catch (err: any) {
+        lastError = String(err?.message || "");
+        console.error(`[ai-generate] model ${modelName} failed: ${lastError.slice(0, 400)}`);
+      }
+    }
+
+    if (!text.trim()) {
+      const msg = lastError || "empty response";
+      if (msg.includes("429") || msg.toLowerCase().includes("quota") || msg.toLowerCase().includes("exceeded")) {
+        return fail("AI quota exceeded. Please try again in a little while.", 429);
+      }
+      if (msg.includes("status 401") || msg.includes("status 403") ||
+          msg.toLowerCase().includes("api key") || msg.toLowerCase().includes("permission")) {
         return fail(
-          "Google rejected the saved API key. Please create a fresh Gemini API key at aistudio.google.com/apikey and update the GEMINI_API_KEY secret.",
+          "Google rejected the saved API key. Create a fresh Gemini API key at aistudio.google.com/apikey and update the GEMINI_API_KEY secret.",
           502
         );
       }
       return fail(`Could not reach the AI service: ${msg.slice(0, 300)}`, 502);
-    }
-
-    if (!text.trim()) {
-      return fail("The AI returned an empty response. Please try again.", 502);
     }
 
     const cleaned = text.replace(/```json|```/g, "").trim();
@@ -209,7 +297,8 @@ Deno.serve(async (req: Request) => {
     }
 
     return jsonBody({ data: parsed });
-  } catch (_err) {
+  } catch (err: any) {
+    console.error(`[ai-generate] unexpected error: ${String(err?.message || err).slice(0, 400)}`);
     return fail("Unexpected server error. Please try again.", 500);
   }
 });
