@@ -126,7 +126,14 @@ Deno.serve(async (req: Request) => {
 
   try {
     const apiKey = Deno.env.get("GEMINI_API_KEY");
-    const modelName = Deno.env.get("GEMINI_MODEL") || "gemini-2.0-flash";
+    const configuredModel = Deno.env.get("GEMINI_MODEL")?.trim();
+    // Configured model first, then known-good fallbacks
+    const models = [
+      ...(configuredModel ? [configuredModel] : []),
+      "gemini-2.0-flash",
+      "gemini-1.5-flash",
+      "gemini-1.5-flash-8b",
+    ].filter((m, i, arr) => arr.indexOf(m) === i);
     if (!apiKey) {
       return fail(
         "AI service is not configured yet (missing API key). Please add the GEMINI_API_KEY secret and try again.",
@@ -149,20 +156,36 @@ Deno.serve(async (req: Request) => {
       ? recommendationPrompt(input)
       : itineraryPrompt(input);
 
-    const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({ model: modelName });
-
     let text: string;
     try {
-      const result = await model.generateContent(prompt);
-      const candidate = result.response.candidates?.[0];
-      text = candidate?.content?.parts?.map((p) => p.text).join("") || "";
+      let lastError = "";
+      for (const modelName of models) {
+        try {
+          const genAI = new GoogleGenerativeAI(apiKey);
+          const model = genAI.getGenerativeModel({ model: modelName });
+          const result = await model.generateContent(prompt);
+          const candidate = result.response.candidates?.[0];
+          text = candidate?.content?.parts?.map((p) => p.text).join("") || "";
+          lastError = "";
+          break;
+        } catch (err: any) {
+          lastError = String(err?.message || "");
+          continue;
+        }
+      }
+      if (lastError) throw new Error(lastError);
     } catch (err: any) {
       const msg = String(err?.message || "");
       if (msg.includes("429") || msg.toLowerCase().includes("quota")) {
         return fail("AI quota exceeded. Please try again in a little while.", 429);
       }
-      return fail("Could not reach the AI service. Please try again shortly.", 502);
+      if (msg.includes("API key") || msg.includes("API_KEY") || msg.includes("401") || msg.includes("403")) {
+        return fail(
+          "The AI rejected the configured API key. Please check the GEMINI_API_KEY secret is a valid Gemini API key.",
+          502
+        );
+      }
+      return fail(`Could not reach the AI service: ${msg.slice(0, 300)}`, 502);
     }
 
     if (!text.trim()) {
